@@ -1,45 +1,44 @@
 /**
- * Parametric 3D Hybrid Tea Rose Geometry sculpted from dense miniature
- * "I Love You" phrases flowing cleanly along every petal, sepal, stem, and leaf.
+ * Parametric 3D Hybrid Tea Rose Geometry — 32,000 Multilingual Inscriptions.
  *
- * Also emits smooth perimeter meshes for subtle dark velvet depth occlusion
- * so foreground petals cleanly layer over background petals in 360° space.
+ * Emits compact Float32Array buffers ready for zero-copy WebGL instanced rendering:
+ *   - EXACTLY 32,000 oriented "I Love You Chandni" inscriptions across 9 languages
+ *     distributed across 32 layered petals, bud core, calyx, sepals, curved stem,
+ *     thorns, two compound leaves, and a luminous floating whisper halo.
+ *   - Smooth triangulated velvet contour meshes (petals, sepals, leaves, stem)
+ *     for crisp hardware Z-buffer depth occlusion.
  *
- * Coordinate system (right-handed):
- *   +Y: up (toward top of rosebud)
- *   -Y: down (along stem)
- *   Origin (0, 0, 0) sits right where the calyx cradles the bottom of the bloom.
+ * Languages (index 0..8):
+ *   0: English   1: Hindi    2: Bengali
+ *   3: French    4: Nepali   5: Marathi
+ *   6: Kannada   7: Tamil    8: Bhojpuri
  */
 (function (global) {
   "use strict";
 
-  const GOLDEN_ANGLE = Math.PI * (3 - Math.sqrt(5)); // ~137.508 deg
+  const TOTAL_INSTANCES = 32000;
+  const LANG_COUNT = 9;
+  const GOLDEN_ANGLE = Math.PI * (3 - Math.sqrt(5));
   const TAU = Math.PI * 2;
 
-  function clamp(v, min, max) {
-    return v < min ? min : v > max ? max : v;
-  }
-
-  function lerp(a, b, t) {
-    return a + (b - a) * t;
-  }
-
-  function smoothstep(edge0, edge1, x) {
-    const t = clamp((x - edge0) / (edge1 - edge0), 0, 1);
+  const clamp = (v, min, max) => (v < min ? min : v > max ? max : v);
+  const lerp = (a, b, t) => a + (b - a) * t;
+  const smoothstep = (e0, e1, x) => {
+    const t = clamp((x - e0) / (e1 - e0), 0, 1);
     return t * t * (3 - 2 * t);
-  }
+  };
 
   function createRng(seed) {
     let s = seed >>> 0;
-    return function () {
+    return () => {
       s = (s * 1664525 + 1013904223) >>> 0;
       return s / 4294967296;
     };
   }
 
   function normalize3(x, y, z) {
-    const len = Math.hypot(x, y, z) || 1;
-    return [x / len, y / len, z / len];
+    const l = Math.hypot(x, y, z) || 1;
+    return [x / l, y / l, z / l];
   }
 
   function cross3(a, b) {
@@ -51,80 +50,52 @@
   }
 
   /**
-   * Evaluate a point on a tightly cupped, iconic hybrid-tea rose petal.
-   *
-   * @param {object} p      Petal descriptor
-   * @param {number} u      Across-petal coord in [-1, 1]
-   * @param {number} v      Base-to-tip coord in [0, 1]
-   * @param {number} bloom  Openness multiplier (0.45 tight bud .. 1.25 full bloom)
-   * @returns {number[]} [x, y, z]
+   * Iconic hybrid-tea rose petal surface (plush high-center dome, cupped bowl,
+   * gracefully reflexed rounded outer lip).
    */
   function evalPetalPoint(p, u, v, bloom) {
     const {
-      theta,
-      t,
-      baseR,
-      baseY,
-      height,
-      maxRadiusAdd,
-      halfArc,
-      reflexAmount,
-      lipDrop,
-      ruffleAmp,
-      seed,
+      theta, t, baseR, baseY, height, maxRadiusAdd,
+      halfArc, reflexAmount, lipDrop, ruffleAmp, seed,
     } = p;
 
-    // Rounded obovate petal width profile — narrow at calyx, lush & wide across upper cup
+    // Lush rounded rose petal silhouette: narrow at calyx, broad & full across upper rim (never pointy!)
     const widthProfile =
-      Math.pow(Math.sin(Math.PI * Math.pow(v, 0.54)), 0.72) *
-      (0.86 + 0.24 * smoothstep(0.28, 0.78, v));
-
-    // Gentle heart-shaped curve at top edge (rounded peak in center, soft curve at wings)
-    const edgeRound = 1 - 0.08 * Math.pow(Math.abs(u), 2.8) * smoothstep(0.55, 1.0, v);
+      Math.pow(Math.sin(Math.min(1, v) * Math.PI * 0.62), 0.62) *
+      (0.88 + 0.14 * smoothstep(0.3, 0.85, v));
+    // Softly rounded petal top (gentle arc, not a sharp notch or spear)
+    const edgeRound = 1 - 0.12 * Math.pow(Math.abs(u), 2.2) * smoothstep(0.5, 1.0, v);
     const lv = v * edgeRound;
+    const bloomOpen = lerp(0.62, 1.18, clamp((bloom - 0.45) / 0.8, 0, 1));
 
-    // Smooth bloom factor (0.58 tight bud -> 1.16 lush full bloom)
-    const bloomOpen = lerp(0.58, 1.18, clamp((bloom - 0.45) / 0.8, 0, 1));
-
-    // Goblet radial swell: curves steeply UP from base, cups gently around core,
-    // then gracefully rolls outward only on the upper lip (classic rose silhouette!).
     const cupOut =
-      Math.sin(lv * Math.PI * 0.56) *
+      Math.sin(lv * Math.PI * 0.54) *
       maxRadiusAdd *
       bloomOpen *
-      lerp(0.62, 1.0, smoothstep(0.0, 0.72, lv));
-
-    // Tight inward hug near the middle of inner petals
+      lerp(0.65, 1.0, smoothstep(0.0, 0.72, lv));
     const innerTuck =
-      (1 - t) * 0.055 * Math.sin(lv * Math.PI) * (1.15 - bloomOpen * 0.35);
-
-    // Classic reflexed top lip rolling gracefully outward near v > 0.64
-    const reflexMask = Math.pow(smoothstep(0.56, 1.0, lv), 1.65);
-    const centerBias = 1.0 - 0.52 * u * u;
+      (1 - t) * 0.065 * Math.sin(lv * Math.PI) * (1.15 - bloomOpen * 0.35);
+    const reflexMask = Math.pow(smoothstep(0.58, 1.0, lv), 1.55);
+    const centerBias = 1.0 - 0.45 * u * u;
     const reflexOut = reflexAmount * bloomOpen * reflexMask * centerBias;
-
-    // Gentle inward spoon cupping across u so petals wrap smoothly around the bud
-    const spoonCurve = (1 - u * u) * lerp(0.09, 0.14, t) * widthProfile * (0.45 + 0.55 * lv);
-
-    // Soft lip droop on outer guard petals
-    const lipCurlDown = lipDrop * bloomOpen * reflexMask * (0.45 + 0.55 * centerBias);
-
-    // Subtle organic wave along rim
+    const spoonCurve =
+      (1 - u * u) * lerp(0.11, 0.16, t) * widthProfile * (0.45 + 0.55 * lv);
+    const lipCurlDown =
+      lipDrop * bloomOpen * reflexMask * (0.42 + 0.58 * centerBias);
     const ruffle =
       ruffleAmp * smoothstep(0.45, 1.0, lv) * Math.sin(u * Math.PI * 1.6 + seed);
 
-    // Final radial & vertical position
-    const r = Math.max(0.025, baseR + cupOut - innerTuck + reflexOut + spoonCurve * 0.32 + ruffle * 0.5);
+    const r = Math.max(
+      0.028,
+      baseR + cupOut - innerTuck + reflexOut + spoonCurve * 0.34 + ruffle * 0.45
+    );
     const y =
       baseY +
-      height * Math.pow(lv, 0.86) -
-      lipCurlDown * 0.62 -
-      t * bloomOpen * 0.06 * Math.pow(lv, 2.2) +
-      ruffle * 0.25;
-
-    // Subtle twist gives inner core a lush overlapping spiral swirl
-    const spiralTwist = lerp(0.28, 0.04, t) * lv;
-    const azim = theta + spiralTwist + u * halfArc * widthProfile;
+      height * Math.pow(lv, 0.82) -
+      lipCurlDown * 0.65 -
+      t * bloomOpen * 0.07 * Math.pow(lv, 2.2) +
+      ruffle * 0.22;
+    const azim = theta + lerp(0.26, 0.04, t) * lv + u * halfArc * widthProfile;
 
     return [r * Math.cos(azim), y, r * Math.sin(azim)];
   }
@@ -140,58 +111,17 @@
 
     const T = normalize3(pu[0] - mu[0], pu[1] - mu[1], pu[2] - mu[2]);
     const B = normalize3(pv[0] - mv[0], pv[1] - mv[1], pv[2] - mv[2]);
-
     let N = normalize3(...cross3(B, T));
-    if (N[0] * pos[0] + N[2] * pos[2] < 0) {
-      N = [-N[0], -N[1], -N[2]];
-    }
+    if (N[0] * pos[0] + N[2] * pos[2] < 0) N = [-N[0], -N[1], -N[2]];
 
     return { pos, T, B, N };
   }
 
-  /** Build a smooth closed perimeter contour for subtle velvet petal depth shading. */
-  function buildPetalContour(p, bloom) {
-    const leftEdge = [];
-    const rightEdge = [];
-    const stepsV = 8;
-    for (let i = 0; i <= stepsV; i++) {
-      const v = lerp(0.06, 0.9, i / stepsV);
-      leftEdge.push(evalPetalPoint(p, -0.96, v, bloom));
-      rightEdge.push(evalPetalPoint(p, 0.96, v, bloom));
-    }
-    // Smooth rounded semicircular top rim (avoids sharp corners on rose petals)
-    const topArc = [];
-    const stepsTop = 10;
-    for (let i = 0; i <= stepsTop; i++) {
-      const angle = lerp(Math.PI, 0, i / stepsTop);
-      const u = Math.cos(angle) * 0.94;
-      const v = 0.9 + Math.sin(angle) * 0.1;
-      topArc.push(evalPetalPoint(p, u, v, bloom));
-    }
-    const points = [...leftEdge, ...topArc, ...rightEdge.reverse()];
-    const center = evalPetalFrame(p, 0, 0.56, bloom);
-    const basePt = evalPetalPoint(p, 0, 0.08, bloom);
-    const tipPt = evalPetalPoint(p, 0, 0.98, bloom);
-
-    return {
-      kind: "petal",
-      t: p.t,
-      petalIndex: p.index,
-      points,
-      center: center.pos,
-      normal: center.N,
-      basePt,
-      tipPt,
-    };
-  }
-
-  /** Smooth S-curved stem descending directly out of the calyx base. */
   function evalStemPoint(s) {
-    const p0 = [0.0, -0.06, 0.0];
+    const p0 = [0.0, -0.09, 0.0];
     const p1 = [-0.07, -0.62, 0.03];
     const p2 = [0.13, -1.24, -0.06];
-    const p3 = [0.04, -1.92, -0.01];
-
+    const p3 = [0.04, -1.9, -0.01];
     const it = 1 - s;
     return [
       it * it * it * p0[0] + 3 * it * it * s * p1[0] + 3 * it * s * s * p2[0] + s * s * s * p3[0],
@@ -201,48 +131,81 @@
   }
 
   function evalStemTangent(s) {
-    const eps = 0.012;
-    const a = evalStemPoint(clamp(s - eps, 0, 1));
-    const b = evalStemPoint(clamp(s + eps, 0, 1));
+    const a = evalStemPoint(clamp(s - 0.012, 0, 1));
+    const b = evalStemPoint(clamp(s + 0.012, 0, 1));
     return normalize3(b[0] - a[0], b[1] - a[1], b[2] - a[2]);
   }
 
   function buildBasis(dir) {
     const upRef = Math.abs(dir[1]) < 0.9 ? [0, 1, 0] : [1, 0, 0];
     const side = normalize3(...cross3(upRef, dir));
-    const ortho = normalize3(...cross3(dir, side));
-    return { side, ortho };
+    return { side, ortho: normalize3(...cross3(dir, side)) };
   }
 
+  /**
+   * Build exact 32,000-instance typed buffers + subtle velvet occlusion mesh.
+   */
   function buildRoseData(options) {
     const opts = options || {};
     const bloom = typeof opts.bloom === "number" ? opts.bloom : 0.96;
     const petalCount = opts.petalCount || 32;
+    const totalCount = opts.count || TOTAL_INSTANCES;
     const rng = createRng(20261226);
 
-    const items = [];
-    const meshes = [];
-    const stemCurve = [];
+    // Instance attribute buffers (SoA / packed for fast WebGL upload)
+    const positions = new Float32Array(totalCount * 3);
+    const tangents = new Float32Array(totalCount * 3);
+    const normals = new Float32Array(totalCount * 3);
+    // meta: (scale, langIdx, kindId [0=petal,1=foliage,2=thorn,3=whisper], ao)
+    const meta = new Float32Array(totalCount * 4);
+    // extra: (glow, phase)
+    const extra = new Float32Array(totalCount * 2);
 
-    // Sample stem polyline for subtle dark-emerald core ribbon
-    for (let i = 0; i <= 22; i++) {
-      stemCurve.push(evalStemPoint(i / 22));
+    let ptr = 0;
+    function pushInstance(x, y, z, tx, ty, tz, nx, ny, nz, scale, langIdx, kindId, ao, glow, phase) {
+      if (ptr >= totalCount) return;
+      const i3 = ptr * 3;
+      const i4 = ptr * 4;
+      const i2 = ptr * 2;
+      positions[i3] = x;
+      positions[i3 + 1] = y;
+      positions[i3 + 2] = z;
+      tangents[i3] = tx;
+      tangents[i3 + 1] = ty;
+      tangents[i3 + 2] = tz;
+      normals[i3] = nx;
+      normals[i3 + 1] = ny;
+      normals[i3 + 2] = nz;
+      meta[i4] = scale;
+      meta[i4 + 1] = langIdx;
+      meta[i4 + 2] = kindId;
+      meta[i4 + 3] = ao;
+      extra[i2] = glow;
+      extra[i2 + 1] = phase;
+      ptr++;
     }
 
-    // -----------------------------------------------------------------------
-    // 1. LAYERED HYBRID TEA ROSE PETALS (32 petals, golden-angle phyllotaxis)
-    // -----------------------------------------------------------------------
-    for (let i = 0; i < petalCount; i++) {
-      const t = i / (petalCount - 1); // 0 = innermost bud, 1 = outer guard petals
-      const theta = i * GOLDEN_ANGLE + (rng() - 0.5) * 0.06;
+    // Velvet occlusion mesh buffers (pos3, norm3, uv2, kind1, t1)
+    const mPos = [];
+    const mNorm = [];
+    const mMeta = []; // (kind [0=petal, 1=foliage], petalT, v)
+    function pushTri(a, b, c, na, nb, nc, kind, tVal, va, vb, vc) {
+      mPos.push(a[0], a[1], a[2], b[0], b[1], b[2], c[0], c[1], c[2]);
+      mNorm.push(na[0], na[1], na[2], nb[0], nb[1], nb[2], nc[0], nc[1], nc[2]);
+      mMeta.push(kind, tVal, va, kind, tVal, vb, kind, tVal, vc);
+    }
 
-      const petal = {
+    // Build petal descriptors first so we can allocate exact instance budgets
+    const petals = [];
+    let petalWeightSum = 0;
+    for (let i = 0; i < petalCount; i++) {
+      const t = i / (petalCount - 1);
+      const p = {
         index: i,
         t,
-        theta,
+        theta: i * GOLDEN_ANGLE + (rng() - 0.5) * 0.06,
         baseR: lerp(0.038, 0.19, Math.pow(t, 0.85)),
         baseY: lerp(0.16, -0.01, Math.pow(t, 0.95)),
-        // Plush high-center dome: inner petals rise taller than outer petals!
         height: lerp(0.76, 0.62, Math.pow(t, 0.9)) * lerp(0.96, 1.04, rng()),
         maxRadiusAdd: lerp(0.12, 0.56, Math.pow(t, 0.82)),
         halfArc: lerp(1.06, 0.72, Math.pow(t, 0.6)) * lerp(0.97, 1.04, rng()),
@@ -251,462 +214,380 @@
         ruffleAmp: lerp(0.003, 0.018, t),
         seed: rng() * TAU,
       };
+      p.areaWeight = lerp(0.45, 1.45, Math.pow(t, 0.75));
+      petalWeightSum += p.areaWeight;
+      petals.push(p);
 
-      meshes.push(buildPetalContour(petal, bloom));
+      // Build smooth velvet occlusion mesh grid for this petal (shifted slightly inward)
+      const segU = 8;
+      const segV = 8;
+      const gridP = [];
+      const gridN = [];
+      const gridV = [];
+      for (let iv = 0; iv <= segV; iv++) {
+        const v = lerp(0.04, 0.98, iv / segV);
+        const rowP = [];
+        const rowN = [];
+        const rowV = [];
+        for (let iu = 0; iu <= segU; iu++) {
+          const u = lerp(-0.96, 0.96, iu / segU);
+          // Smooth top corner rounding
+          const cornerTrim = 1 - 0.14 * Math.pow(Math.abs(u), 2.4) * smoothstep(0.7, 1.0, v);
+          const f = evalPetalFrame(p, u, v * cornerTrim, bloom);
+          // Tiny inward offset so typography cleanly rides on the velvet skin without z-fighting
+          rowP.push([
+            f.pos[0] - f.N[0] * 0.004,
+            f.pos[1] - f.N[1] * 0.004,
+            f.pos[2] - f.N[2] * 0.004,
+          ]);
+          rowN.push(f.N);
+          rowV.push(v);
+        }
+        gridP.push(rowP);
+        gridN.push(rowN);
+        gridV.push(rowV);
+      }
+      for (let iv = 0; iv < segV; iv++) {
+        for (let iu = 0; iu < segU; iu++) {
+          const a = gridP[iv][iu], b = gridP[iv][iu + 1];
+          const c = gridP[iv + 1][iu], d = gridP[iv + 1][iu + 1];
+          const na = gridN[iv][iu], nb = gridN[iv][iu + 1];
+          const nc = gridN[iv + 1][iu], nd = gridN[iv + 1][iu + 1];
+          const va = gridV[iv][iu], vb = gridV[iv][iu + 1];
+          const vc = gridV[iv + 1][iu], vd = gridV[iv + 1][iu + 1];
+          pushTri(a, b, d, na, nb, nd, 0, t, va, vb, vd);
+          pushTri(a, d, c, na, nd, nc, 0, t, va, vd, vc);
+        }
+      }
+    }
 
-      // Balanced crisp rows so individual "I Love You" phrases stay legible without mud
-      const rows = Math.round(lerp(4, 7, t));
-      for (let r = 0; r < rows; r++) {
+    // Budget allocations summing EXACTLY to 32,000
+    const BUDGET_PETALS = 25600;
+    const BUDGET_CORE = 500;
+    const BUDGET_CALYX = 650;
+    const BUDGET_SEPALS = 1150;
+    const BUDGET_STEM = 2050;
+    const BUDGET_THORNS = 130;
+    const BUDGET_LEAVES = 1560;
+    const BUDGET_WHISPERS = totalCount - (
+      BUDGET_PETALS + BUDGET_CORE + BUDGET_CALYX +
+      BUDGET_SEPALS + BUDGET_STEM + BUDGET_THORNS + BUDGET_LEAVES
+    ); // 360
+
+    // -----------------------------------------------------------------------
+    // 1. 32 LAYERED ROSE PETALS (25,600 woven micro-inscriptions)
+    // -----------------------------------------------------------------------
+    let petalUsed = 0;
+    for (let i = 0; i < petals.length; i++) {
+      const p = petals[i];
+      const count =
+        i === petals.length - 1
+          ? BUDGET_PETALS - petalUsed
+          : Math.round((p.areaWeight / petalWeightSum) * BUDGET_PETALS);
+      petalUsed += count;
+
+      // Stratified micro-grid with delicate jitter so text feels silk-woven
+      const rows = Math.max(8, Math.round(Math.sqrt(count * 0.62)));
+      const baseCols = Math.ceil(count / rows);
+      let placed = 0;
+
+      for (let r = 0; r < rows && placed < count; r++) {
         const vf = rows === 1 ? 0.5 : r / (rows - 1);
-        const v = lerp(0.24, 0.96, Math.pow(vf, 0.84));
-        const isRim = r === rows - 1;
+        const vBase = lerp(0.1, 0.992, Math.pow(vf, 0.88));
+        const isRim = r >= rows - 2;
 
-        const leftPt = evalPetalPoint(petal, -0.92, v, bloom);
-        const rightPt = evalPetalPoint(petal, 0.92, v, bloom);
-        const arcSpan = Math.hypot(
-          rightPt[0] - leftPt[0],
-          rightPt[1] - leftPt[1],
-          rightPt[2] - leftPt[2]
-        );
+        const colsHere = Math.min(baseCols, count - placed);
+        for (let c = 0; c < colsHere && placed < count; c++) {
+          const uf = colsHere === 1 ? 0.5 : c / (colsHere - 1);
+          const u = clamp(lerp(-0.92, 0.92, uf) + (rng() - 0.5) * 0.055, -0.96, 0.96);
+          const v = clamp(vBase + (rng() - 0.5) * 0.018, 0.06, 0.998);
+          const f = evalPetalFrame(p, u, v, bloom);
 
-        const targetSpacing = lerp(0.19, 0.245, t) * (isRim ? 0.94 : 1.0);
-        const cols = clamp(Math.round(arcSpan / targetSpacing), 1, isRim ? 5 : 4);
-        const stagger = r % 2 === 1 && cols > 1 ? 0.14 / cols : 0;
+          // Consistent tiny outward offset so inscriptions ride smoothly over the velvet mesh
+          const offsetN = lerp(0.004, 0.013, rng());
+          const x = f.pos[0] + f.N[0] * offsetN;
+          const y = f.pos[1] + f.N[1] * offsetN;
+          const z = f.pos[2] + f.N[2] * offsetN;
 
-        for (let c = 0; c < cols; c++) {
-          let u;
-          if (cols === 1) {
-            u = 0;
-          } else {
-            u = lerp(-0.8, 0.8, c / (cols - 1));
-            if (c > 0 && c < cols - 1) u += stagger;
-          }
-
-          const frame = evalPetalFrame(petal, clamp(u, -0.84, 0.84), v, bloom);
-          const edgeBoost = Math.abs(u) * 0.14;
-
-          // Deep ruby heart shadows, luminous scarlet/rose-blush rims
           const ao = clamp(
-            lerp(0.32, 1.02, Math.pow(t, 0.58) * 0.48 + Math.pow(v, 0.88) * 0.65) +
-              (isRim ? 0.26 : 0) +
-              edgeBoost,
+            lerp(0.32, 1.05, Math.pow(p.t, 0.56) * 0.48 + Math.pow(v, 0.85) * 0.62) +
+              (isRim ? 0.28 : 0) +
+              Math.abs(u) * 0.12,
             0.22,
-            1.22
+            1.28
           );
+          const scale = (isRim ? lerp(1.05, 1.4, rng()) : lerp(0.75, 1.22, rng())) * lerp(0.86, 1.15, p.t * 0.55 + v * 0.45);
+          const glow = isRim ? lerp(0.55, 1.0, p.t * 0.6 + 0.4) : smoothstep(0.66, 0.99, v) * 0.36;
+          const langIdx = (i * 3 + r * 2 + c) % LANG_COUNT;
 
-          const scale = lerp(0.68, 0.94, t * 0.52 + v * 0.48) * (isRim ? 1.06 : 0.96);
-
-          items.push({
-            x: frame.pos[0],
-            y: frame.pos[1],
-            z: frame.pos[2],
-            tx: frame.T[0],
-            ty: frame.T[1],
-            tz: frame.T[2],
-            nx: frame.N[0],
-            ny: frame.N[1],
-            nz: frame.N[2],
-            scale: scale * lerp(0.95, 1.05, rng()),
-            kind: "petal",
-            petalT: t,
-            u,
-            v,
-            isRim,
-            ao,
-            glow: isRim ? lerp(0.55, 1.0, t * 0.6 + 0.4) : smoothstep(0.66, 0.98, v) * 0.3,
-            phase: rng() * TAU,
-          });
+          pushInstance(x, y, z, f.T[0], f.T[1], f.T[2], f.N[0], f.N[1], f.N[2], scale, langIdx, 0, ao, glow, rng() * TAU);
+          placed++;
         }
       }
     }
 
     // -----------------------------------------------------------------------
-    // 2. INNER HIGH-CENTER BUD SWIRL
+    // 2. INNER HIGH-CENTER BUD SWIRL (500 micro-inscriptions)
     // -----------------------------------------------------------------------
-    const coreCount = 22;
-    for (let i = 0; i < coreCount; i++) {
-      const f = i / (coreCount - 1);
-      const angle = i * GOLDEN_ANGLE * 1.12;
-      const r = lerp(0.015, 0.105, Math.pow(f, 0.82));
-      const y = lerp(0.9, 0.56, f);
-      const T = normalize3(-Math.sin(angle), 0.14 * (1 - f), Math.cos(angle));
-      const N = normalize3(Math.cos(angle), 0.52, Math.sin(angle));
-
-      items.push({
-        x: r * Math.cos(angle),
-        y,
-        z: r * Math.sin(angle),
-        tx: T[0],
-        ty: T[1],
-        tz: T[2],
-        nx: N[0],
-        ny: N[1],
-        nz: N[2],
-        scale: lerp(0.46, 0.62, f),
-        kind: "petal",
-        petalT: 0.04,
-        u: 0,
-        v: lerp(0.95, 0.4, f),
-        isRim: f < 0.4,
-        ao: lerp(0.92, 0.26, f),
-        glow: f < 0.3 ? 0.55 : 0.1,
-        phase: rng() * TAU,
-      });
+    for (let i = 0; i < BUDGET_CORE; i++) {
+      const f = i / (BUDGET_CORE - 1);
+      const ang = i * GOLDEN_ANGLE * 1.18;
+      const r = lerp(0.012, 0.125, Math.pow(f, 0.78)) + (rng() - 0.5) * 0.012;
+      const y = lerp(0.93, 0.48, f) + (rng() - 0.5) * 0.02;
+      const T = normalize3(-Math.sin(ang), 0.12 * (1 - f), Math.cos(ang));
+      const N = normalize3(Math.cos(ang), 0.52, Math.sin(ang));
+      const ao = lerp(0.98, 0.24, f);
+      pushInstance(
+        r * Math.cos(ang), y, r * Math.sin(ang),
+        T[0], T[1], T[2], N[0], N[1], N[2],
+        lerp(0.66, 0.94, rng()), i % LANG_COUNT, 0, ao, f < 0.28 ? 0.65 : 0.15, rng() * TAU
+      );
     }
 
     // -----------------------------------------------------------------------
-    // 3. RECEPTACLE (emerald calyx directly cradling petal bases — zero gap!)
+    // 3. RECEPTACLE / CALYX CUP (650 green inscriptions)
     // -----------------------------------------------------------------------
-    const recRings = 6;
-    for (let r = 0; r < recRings; r++) {
-      const f = r / (recRings - 1); // 0 nestled inside base of petals -> 1 tapering into stem
-      const y = lerp(0.06, -0.22, f);
-      const rad = lerp(0.24, 0.052, Math.pow(f, 0.82)) + Math.sin(f * Math.PI) * 0.036;
-      const count = Math.round(lerp(10, 4, f));
-
-      for (let c = 0; c < count; c++) {
-        const ang = (c / count) * TAU + r * 0.48;
-        const T = normalize3(-Math.sin(ang), 0.08, Math.cos(ang));
-        const N = normalize3(Math.cos(ang), -0.32, Math.sin(ang));
-
-        items.push({
-          x: rad * Math.cos(ang),
-          y,
-          z: rad * Math.sin(ang),
-          tx: T[0],
-          ty: T[1],
-          tz: T[2],
-          nx: N[0],
-          ny: N[1],
-          nz: N[2],
-          scale: lerp(0.58, 0.48, f),
-          kind: "foliage",
-          ao: lerp(0.52, 0.84, f),
-          glow: 0.08,
-          phase: rng() * TAU,
-        });
-      }
+    for (let i = 0; i < BUDGET_CALYX; i++) {
+      const f = i / (BUDGET_CALYX - 1);
+      const y = lerp(-0.04, -0.26, f);
+      const rad = lerp(0.245, 0.052, Math.pow(f, 0.8)) + Math.sin(f * Math.PI) * 0.036;
+      const ang = i * GOLDEN_ANGLE * 2.1;
+      const T = normalize3(-Math.sin(ang), 0.08, Math.cos(ang));
+      const N = normalize3(Math.cos(ang), -0.32, Math.sin(ang));
+      pushInstance(
+        rad * Math.cos(ang), y, rad * Math.sin(ang),
+        T[0], T[1], T[2], N[0], N[1], N[2],
+        lerp(0.7, 0.96, rng()), i % LANG_COUNT, 1, lerp(0.55, 0.92, f), 0.08, rng() * TAU
+      );
     }
 
     // -----------------------------------------------------------------------
-    // 4. FIVE POINTED SEPALS (hugging the underside of outer petals seamlessly)
+    // 4. FIVE POINTED SEPALS (1,150 green inscriptions + occlusion mesh)
     // -----------------------------------------------------------------------
     const sepalCount = 5;
+    const perSepal = Math.floor(BUDGET_SEPALS / sepalCount);
     for (let s = 0; s < sepalCount; s++) {
       const baseAngle = (s / sepalCount) * TAU + 0.3;
-      const sepalLeft = [];
-      const sepalRight = [];
-      const rows = 6;
+      const sepalPts = [];
+      for (let iv = 0; iv <= 8; iv++) {
+        const v = lerp(0.05, 1.0, iv / 8);
+        const we = Math.sin(Math.PI * Math.pow(v, 0.55)) * (1 - v * 0.5);
+        const outR = lerp(0.18, 0.72, Math.pow(v, 0.88)) * lerp(0.92, 1.08, bloom * 0.2);
+        const sy = lerp(0.03, -0.14, Math.pow(v, 1.15)) + Math.sin(v * Math.PI) * 0.09 - 0.005;
+        sepalPts.push([
+          [outR * Math.cos(baseAngle - 0.16 * we), sy, outR * Math.sin(baseAngle - 0.16 * we)],
+          [outR * Math.cos(baseAngle + 0.16 * we), sy, outR * Math.sin(baseAngle + 0.16 * we)],
+        ]);
+      }
+      const sn = normalize3(Math.cos(baseAngle) * 0.4, -0.82, Math.sin(baseAngle) * 0.4);
+      for (let iv = 0; iv < 8; iv++) {
+        const a = sepalPts[iv][0], b = sepalPts[iv][1], c = sepalPts[iv + 1][0], d = sepalPts[iv + 1][1];
+        pushTri(a, b, d, sn, sn, sn, 1, 0.5, iv / 8, iv / 8, (iv + 1) / 8);
+        pushTri(a, d, c, sn, sn, sn, 1, 0.5, iv / 8, (iv + 1) / 8, (iv + 1) / 8);
+      }
 
-      for (let r = 0; r < rows; r++) {
-        const v = lerp(0.08, 1.0, r / (rows - 1));
-        const widthEnv = Math.sin(Math.PI * Math.pow(v, 0.55)) * (1 - v * 0.5);
+      for (let k = 0; k < perSepal; k++) {
+        const v = lerp(0.08, 0.99, Math.pow(rng(), 0.78));
+        const we = Math.sin(Math.PI * Math.pow(v, 0.55)) * (1 - v * 0.5);
+        const u = (rng() * 2 - 1) * 0.94;
         const outR = lerp(0.18, 0.72, Math.pow(v, 0.88)) * lerp(0.92, 1.08, bloom * 0.2);
         const sy = lerp(0.03, -0.14, Math.pow(v, 1.15)) + Math.sin(v * Math.PI) * 0.09;
-
-        const angL = baseAngle - 0.16 * widthEnv;
-        const angR = baseAngle + 0.16 * widthEnv;
-        sepalLeft.push([outR * Math.cos(angL), sy, outR * Math.sin(angL)]);
-        sepalRight.push([outR * Math.cos(angR), sy, outR * Math.sin(angR)]);
-
-        const cols = v < 0.58 ? 2 : 1;
-        for (let c = 0; c < cols; c++) {
-          const u = cols === 1 ? 0 : c === 0 ? -0.46 : 0.46;
-          const ang = baseAngle + u * 0.22 * widthEnv;
-          const x = outR * Math.cos(ang);
-          const z = outR * Math.sin(ang);
-          const T = normalize3(
-            Math.cos(ang) * 0.72 - Math.sin(ang) * 0.36,
-            -0.25,
-            Math.sin(ang) * 0.72 + Math.cos(ang) * 0.36
-          );
-          const N = normalize3(Math.cos(ang) * 0.4, -0.82, Math.sin(ang) * 0.4);
-
-          items.push({
-            x,
-            y: sy,
-            z,
-            tx: T[0],
-            ty: T[1],
-            tz: T[2],
-            nx: N[0],
-            ny: N[1],
-            nz: N[2],
-            scale: lerp(0.6, 0.46, v),
-            kind: "foliage",
-            ao: lerp(0.58, 1.02, v),
-            glow: v > 0.75 ? 0.22 : 0.06,
-            phase: rng() * TAU,
-          });
-        }
+        const ang = baseAngle + u * 0.16 * we;
+        const T = normalize3(Math.cos(ang) * 0.72 - Math.sin(ang) * 0.36, -0.25, Math.sin(ang) * 0.72 + Math.cos(ang) * 0.36);
+        const N = normalize3(Math.cos(ang) * 0.4, -0.82, Math.sin(ang) * 0.4);
+        pushInstance(
+          outR * Math.cos(ang), sy + (rng() - 0.5) * 0.008, outR * Math.sin(ang),
+          T[0], T[1], T[2], N[0], N[1], N[2],
+          lerp(0.68, 0.94, rng()), (s * 2 + k) % LANG_COUNT, 1, lerp(0.56, 1.02, v), v > 0.75 ? 0.22 : 0.06, rng() * TAU
+        );
       }
-
-      const sepalCenter = [
-        0.42 * Math.cos(baseAngle),
-        -0.02,
-        0.42 * Math.sin(baseAngle),
-      ];
-      meshes.push({
-        kind: "foliage",
-        points: [...sepalLeft, ...sepalRight.reverse()],
-        center: sepalCenter,
-        normal: normalize3(Math.cos(baseAngle) * 0.4, -0.82, Math.sin(baseAngle) * 0.4),
-        basePt: sepalLeft[0],
-        tipPt: sepalLeft[sepalLeft.length - 1],
-      });
     }
 
     // -----------------------------------------------------------------------
-    // 5. GRACEFUL S-CURVED STEM & THORNS
+    // 5. GRACEFUL S-CURVED STEM (2,050 green inscriptions + slim tube mesh)
     // -----------------------------------------------------------------------
-    const stemSteps = 30;
-    for (let i = 0; i < stemSteps; i++) {
-      const f = i / (stemSteps - 1);
-      const center = evalStemPoint(f);
+    const stemSegs = 22;
+    const stemSides = 8;
+    const stemRings = [];
+    for (let i = 0; i <= stemSegs; i++) {
+      const f = i / stemSegs;
+      const c = evalStemPoint(f);
       const tan = evalStemTangent(f);
       const { side, ortho } = buildBasis(tan);
-      const stemRad = lerp(0.044, 0.036, f);
-      const around = 3;
-
-      for (let a = 0; a < around; a++) {
-        const ang = (a / around) * TAU + i * 0.72;
-        const cosA = Math.cos(ang);
-        const sinA = Math.sin(ang);
-        const nx = side[0] * cosA + ortho[0] * sinA;
-        const ny = side[1] * cosA + ortho[1] * sinA;
-        const nz = side[2] * cosA + ortho[2] * sinA;
-
-        items.push({
-          x: center[0] + nx * stemRad,
-          y: center[1] + ny * stemRad,
-          z: center[2] + nz * stemRad,
-          tx: tan[0],
-          ty: tan[1],
-          tz: tan[2],
-          nx,
-          ny,
-          nz,
-          scale: lerp(0.58, 0.52, f),
-          kind: "foliage",
-          ao: lerp(0.62, 0.96, 0.5 + 0.5 * cosA),
-          glow: 0.06,
-          phase: rng() * TAU,
-        });
+      const rad = lerp(0.042, 0.032, f);
+      const ring = [];
+      for (let a = 0; a <= stemSides; a++) {
+        const ang = (a / stemSides) * TAU;
+        const nx = side[0] * Math.cos(ang) + ortho[0] * Math.sin(ang);
+        const ny = side[1] * Math.cos(ang) + ortho[1] * Math.sin(ang);
+        const nz = side[2] * Math.cos(ang) + ortho[2] * Math.sin(ang);
+        ring.push({ p: [c[0] + nx * rad, c[1] + ny * rad, c[2] + nz * rad], n: [nx, ny, nz] });
+      }
+      stemRings.push(ring);
+    }
+    for (let i = 0; i < stemSegs; i++) {
+      for (let a = 0; a < stemSides; a++) {
+        const r0 = stemRings[i][a], r1 = stemRings[i][a + 1];
+        const r2 = stemRings[i + 1][a], r3 = stemRings[i + 1][a + 1];
+        pushTri(r0.p, r1.p, r3.p, r0.n, r1.n, r3.n, 1, 0.25, 0.3, 0.3, 0.3);
+        pushTri(r0.p, r3.p, r2.p, r0.n, r3.n, r2.n, 1, 0.25, 0.3, 0.3, 0.3);
       }
     }
 
+    for (let i = 0; i < BUDGET_STEM; i++) {
+      const f = i / (BUDGET_STEM - 1);
+      const c = evalStemPoint(f);
+      const tan = evalStemTangent(f);
+      const { side, ortho } = buildBasis(tan);
+      const rad = lerp(0.046, 0.036, f);
+      const ang = i * GOLDEN_ANGLE * 1.9;
+      const cA = Math.cos(ang), sA = Math.sin(ang);
+      const nx = side[0] * cA + ortho[0] * sA;
+      const ny = side[1] * cA + ortho[1] * sA;
+      const nz = side[2] * cA + ortho[2] * sA;
+      pushInstance(
+        c[0] + nx * rad, c[1] + ny * rad, c[2] + nz * rad,
+        tan[0], tan[1], tan[2], nx, ny, nz,
+        lerp(0.66, 0.92, rng()), i % LANG_COUNT, 1, lerp(0.6, 0.98, 0.5 + 0.5 * cA), 0.05, rng() * TAU
+      );
+    }
+
+    // -----------------------------------------------------------------------
+    // 6. THREE CRIMSON THORNS (130 inscriptions)
+    // -----------------------------------------------------------------------
     const thorns = [
       { s: 0.25, ang: 0.9 },
       { s: 0.5, ang: -2.05 },
       { s: 0.76, ang: 2.35 },
     ];
-    for (const th of thorns) {
+    for (let i = 0; i < BUDGET_THORNS; i++) {
+      const th = thorns[i % thorns.length];
       const base = evalStemPoint(th.s);
-      const tan = evalStemTangent(th.s);
-      const { side, ortho } = buildBasis(tan);
-      const dir = normalize3(
+      const { side, ortho } = buildBasis(evalStemTangent(th.s));
+      const d = normalize3(
         side[0] * Math.cos(th.ang) + ortho[0] * Math.sin(th.ang),
         side[1] * Math.cos(th.ang) + ortho[1] * Math.sin(th.ang) - 0.35,
         side[2] * Math.cos(th.ang) + ortho[2] * Math.sin(th.ang)
       );
-      for (let k = 0; k < 2; k++) {
-        const d = lerp(0.055, 0.125, k);
-        items.push({
-          x: base[0] + dir[0] * d,
-          y: base[1] + dir[1] * d,
-          z: base[2] + dir[2] * d,
-          tx: dir[0],
-          ty: dir[1],
-          tz: dir[2],
-          nx: dir[0],
-          ny: dir[1] + 0.4,
-          nz: dir[2],
-          scale: lerp(0.46, 0.36, k),
-          kind: "thorn",
-          ao: lerp(0.65, 1.0, k),
-          glow: 0.1,
-          phase: rng() * TAU,
-        });
-      }
+      const dist = lerp(0.036, 0.135, Math.pow(rng(), 0.7));
+      const j = lerp(0.02, 0.003, dist / 0.14);
+      pushInstance(
+        base[0] + d[0] * dist + (rng() - 0.5) * j,
+        base[1] + d[1] * dist + (rng() - 0.5) * j,
+        base[2] + d[2] * dist + (rng() - 0.5) * j,
+        d[0], d[1], d[2], d[0], d[1] + 0.4, d[2],
+        lerp(0.48, 0.74, rng()), i % LANG_COUNT, 2, lerp(0.62, 1.0, dist / 0.14), 0.14, rng() * TAU
+      );
     }
 
     // -----------------------------------------------------------------------
-    // 6. COMPOUND ROSE LEAVES (rich emerald mesh + dense woven words)
+    // 7. TWO COMPOUND ROSE LEAVES — 6 leaflets (1,560 emerald inscriptions)
     // -----------------------------------------------------------------------
-    function addLeaflet(origin, dirAngleAzim, tiltDown, length, maxWidth, roll) {
-      const cosA = Math.cos(dirAngleAzim);
-      const sinA = Math.sin(dirAngleAzim);
-      const forward = normalize3(
-        cosA * Math.cos(tiltDown),
-        -Math.sin(tiltDown),
-        sinA * Math.cos(tiltDown)
-      );
-      const right = normalize3(-sinA, Math.sin(roll) * 0.3, cosA);
-      const up = normalize3(...cross3(right, forward));
+    const leafJobs = [];
+    function queueBranch(stemS, az, sgn) {
+      const anchor = evalStemPoint(stemS);
+      const dx = Math.cos(az), dz = Math.sin(az);
+      const tip = [anchor[0] + dx * 0.28, anchor[1] - 0.05, anchor[2] + dz * 0.28];
+      const pairBase = [lerp(anchor[0], tip[0], 0.62), lerp(anchor[1], tip[1], 0.62), lerp(anchor[2], tip[2], 0.62)];
+      leafJobs.push({ o: tip, az, td: 0.32, len: 0.64, mw: 0.26, roll: 0.14 * sgn, cnt: 350 });
+      leafJobs.push({ o: pairBase, az: az + 0.96, td: 0.42, len: 0.44, mw: 0.19, roll: 0.22, cnt: 215 });
+      leafJobs.push({ o: pairBase, az: az - 0.96, td: 0.42, len: 0.44, mw: 0.19, roll: -0.22, cnt: 215 });
+    }
+    queueBranch(0.4, Math.PI * 0.88, -1);
+    queueBranch(0.65, -Math.PI * 0.18, 1);
 
-      const evalLeafPt = (u, v) => {
-        const widthProfile = Math.sin(Math.PI * Math.pow(v, 0.62));
-        const archDrop = -Math.pow(v, 1.75) * length * 0.22;
-        const lateral = u * maxWidth * widthProfile;
-        const foldUp = Math.abs(u) * 0.042 * widthProfile;
-        const dist = v * length;
+    let leafCounter = 0;
+    for (const lf of leafJobs) {
+      const fwd = normalize3(Math.cos(lf.az) * Math.cos(lf.td), -Math.sin(lf.td), Math.sin(lf.az) * Math.cos(lf.td));
+      const right = normalize3(-Math.sin(lf.az), Math.sin(lf.roll) * 0.3, Math.cos(lf.az));
+      const up = normalize3(...cross3(right, fwd));
+
+      const evalLeaf = (u, v) => {
+        const wp = Math.sin(Math.PI * Math.pow(v, 0.62));
+        const ad = -Math.pow(v, 1.75) * lf.len * 0.22;
+        const lat = u * lf.mw * wp;
+        const fu = Math.abs(u) * 0.042 * wp;
+        const dist = v * lf.len;
         return [
-          origin[0] + forward[0] * dist + right[0] * lateral + up[0] * (archDrop + foldUp),
-          origin[1] + forward[1] * dist + right[1] * lateral + up[1] * (archDrop + foldUp),
-          origin[2] + forward[2] * dist + right[2] * lateral + up[2] * (archDrop + foldUp),
+          lf.o[0] + fwd[0] * dist + right[0] * lat + up[0] * (ad + fu),
+          lf.o[1] + fwd[1] * dist + right[1] * lat + up[1] * (ad + fu),
+          lf.o[2] + fwd[2] * dist + right[2] * lat + up[2] * (ad + fu),
         ];
       };
 
-      const leftPts = [];
-      const rightPts = [];
-      for (let i = 0; i <= 6; i++) {
-        const v = lerp(0.05, 0.98, i / 6);
-        leftPts.push(evalLeafPt(-0.98, v));
-        rightPts.push(evalLeafPt(0.98, v));
+      // Leaf occlusion mesh
+      for (let iv = 0; iv < 7; iv++) {
+        const v0 = lerp(0.03, 0.99, iv / 7), v1 = lerp(0.03, 0.99, (iv + 1) / 7);
+        const a = evalLeaf(-0.98, v0), b = evalLeaf(0.98, v0);
+        const c = evalLeaf(-0.98, v1), d = evalLeaf(0.98, v1);
+        pushTri(a, b, d, up, up, up, 1, 0.6, v0, v0, v1);
+        pushTri(a, d, c, up, up, up, 1, 0.6, v0, v1, v1);
       }
-      meshes.push({
-        kind: "foliage",
-        points: [...leftPts, ...rightPts.reverse()],
-        center: evalLeafPt(0, 0.5),
-        normal: up,
-        basePt: evalLeafPt(0, 0.05),
-        tipPt: evalLeafPt(0, 0.98),
-      });
 
-      const rows = 6;
-      for (let r = 0; r < rows; r++) {
-        const v = lerp(0.14, 0.95, r / (rows - 1));
-        const widthProfile = Math.sin(Math.PI * Math.pow(v, 0.62));
-        const cols = widthProfile > 0.7 ? 3 : widthProfile > 0.36 ? 2 : 1;
-
-        for (let c = 0; c < cols; c++) {
-          const u = cols === 1 ? 0 : lerp(-0.68, 0.68, c / (cols - 1));
-          const pt = evalLeafPt(u, v);
-          const T = normalize3(
-            right[0] * 0.8 + forward[0] * 0.35 * Math.sign(u || 1),
-            right[1] * 0.8 + forward[1] * 0.35 * Math.sign(u || 1),
-            right[2] * 0.8 + forward[2] * 0.35 * Math.sign(u || 1)
-          );
-          items.push({
-            x: pt[0],
-            y: pt[1],
-            z: pt[2],
-            tx: T[0],
-            ty: T[1],
-            tz: T[2],
-            nx: up[0],
-            ny: up[1],
-            nz: up[2],
-            scale: lerp(0.54, 0.44, v),
-            kind: "foliage",
-            ao: lerp(0.56, 1.04, v * 0.7 + Math.abs(u) * 0.3),
-            glow: v > 0.82 ? 0.16 : 0.06,
-            phase: rng() * TAU,
-          });
-        }
+      for (let k = 0; k < lf.cnt; k++) {
+        const v = lerp(0.06, 0.98, Math.pow(rng(), 0.78));
+        const u = (rng() * 2 - 1) * 0.94;
+        const p = evalLeaf(u, v);
+        const T = normalize3(
+          right[0] * 0.8 + fwd[0] * 0.35 * (u >= 0 ? 1 : -1),
+          right[1] * 0.8 + fwd[1] * 0.35 * (u >= 0 ? 1 : -1),
+          right[2] * 0.8 + fwd[2] * 0.35 * (u >= 0 ? 1 : -1)
+        );
+        pushInstance(
+          p[0], p[1] + 0.004, p[2],
+          T[0], T[1], T[2], up[0], up[1], up[2],
+          lerp(0.68, 0.98, rng()), leafCounter++ % LANG_COUNT, 1,
+          lerp(0.54, 1.05, v * 0.7 + Math.abs(u) * 0.3), v > 0.84 ? 0.2 : 0.06, rng() * TAU
+        );
       }
     }
-
-    function addLeafBranch(stemS, azimuth, sideSign) {
-      const anchor = evalStemPoint(stemS);
-      const petioleLen = 0.28;
-      const dx = Math.cos(azimuth);
-      const dz = Math.sin(azimuth);
-      const tip = [anchor[0] + dx * petioleLen, anchor[1] - 0.05, anchor[2] + dz * petioleLen];
-
-      for (let i = 1; i <= 2; i++) {
-        const f = i / 3;
-        items.push({
-          x: lerp(anchor[0], tip[0], f),
-          y: lerp(anchor[1], tip[1], f),
-          z: lerp(anchor[2], tip[2], f),
-          tx: dx,
-          ty: -0.18,
-          tz: dz,
-          nx: 0,
-          ny: 1,
-          nz: 0,
-          scale: 0.46,
-          kind: "foliage",
-          ao: 0.72,
-          glow: 0,
-          phase: rng() * TAU,
-        });
-      }
-
-      addLeaflet(tip, azimuth, 0.32, 0.62, 0.25, 0.14 * sideSign);
-      const pairBase = [
-        lerp(anchor[0], tip[0], 0.62),
-        lerp(anchor[1], tip[1], 0.62),
-        lerp(anchor[2], tip[2], 0.62),
-      ];
-      addLeaflet(pairBase, azimuth + 0.96, 0.42, 0.42, 0.18, 0.22);
-      addLeaflet(pairBase, azimuth - 0.96, 0.42, 0.42, 0.18, -0.22);
-    }
-
-    addLeafBranch(0.4, Math.PI * 0.88, -1);
-    addLeafBranch(0.65, -Math.PI * 0.18, 1);
 
     // -----------------------------------------------------------------------
-    // 7. DELICATE FLOATING WHISPERS & STARDUST EMBERS
+    // 8. LUMINOUS FLOATING WHISPER HALO (fills exact count to 32,000!)
     // -----------------------------------------------------------------------
-    const whisperCount = 18;
-    for (let i = 0; i < whisperCount; i++) {
-      const ang = rng() * TAU;
-      const rad = lerp(1.38, 2.45, rng());
-      const y = lerp(-1.4, 1.38, rng());
-      items.push({
-        x: rad * Math.cos(ang),
-        y,
-        z: rad * Math.sin(ang),
-        tx: -Math.sin(ang),
-        ty: 0.06 * (rng() - 0.5),
-        tz: Math.cos(ang),
-        nx: Math.cos(ang),
-        ny: 0.28,
-        nz: Math.sin(ang),
-        scale: lerp(0.5, 0.74, rng()),
-        kind: "whisper",
-        ao: lerp(0.28, 0.62, rng()),
-        glow: 0.32,
-        phase: rng() * TAU,
-        driftSpeed: lerp(0.18, 0.38, rng()),
-        driftAmp: lerp(0.05, 0.13, rng()),
-      });
-    }
-
-    const dust = [];
-    const dustCount = 72;
-    for (let i = 0; i < dustCount; i++) {
-      const ang = rng() * TAU;
-      const rad = lerp(0.85, 2.9, Math.pow(rng(), 0.72));
-      dust.push({
-        x: rad * Math.cos(ang),
-        y: lerp(-1.95, 1.65, rng()),
-        z: rad * Math.sin(ang),
-        size: lerp(0.7, 2.2, rng()),
-        alpha: lerp(0.14, 0.52, rng()),
-        phase: rng() * TAU,
-        speed: lerp(0.22, 0.68, rng()),
-        warm: rng() > 0.35,
-      });
+    const remaining = totalCount - ptr;
+    for (let i = 0; i < remaining; i++) {
+      const ang = (i / Math.max(1, remaining)) * TAU + (rng() - 0.5) * 0.3;
+      const rad = lerp(1.38, 2.85, Math.pow(rng(), 0.78));
+      const y = lerp(-1.65, 1.45, rng());
+      // First 54 whispers sit closer and larger so all 9 languages read beautifully right on load!
+      const isHeroWhisper = i < 54;
+      pushInstance(
+        rad * Math.cos(ang), y, rad * Math.sin(ang),
+        -Math.sin(ang), 0.06 * (rng() - 0.5), Math.cos(ang),
+        Math.cos(ang), 0.25, Math.sin(ang),
+        isHeroWhisper ? lerp(2.05, 2.65, rng()) : lerp(0.95, 1.55, rng()),
+        i % LANG_COUNT,
+        3,
+        isHeroWhisper ? lerp(0.62, 0.96, rng()) : lerp(0.32, 0.65, rng()),
+        isHeroWhisper ? 0.52 : 0.28,
+        rng() * TAU
+      );
     }
 
     return {
-      items,
-      meshes,
-      stemCurve,
-      dust,
+      instanceCount: ptr,
+      positions,
+      tangents,
+      normals,
+      meta,
+      extra,
+      meshPositions: new Float32Array(mPos),
+      meshNormals: new Float32Array(mNorm),
+      meshMeta: new Float32Array(mMeta),
+      meshVertexCount: mPos.length / 3,
       stats: {
-        totalPhrases: items.length,
-        petalPhrases: items.filter((it) => it.kind === "petal").length,
-        foliagePhrases: items.filter((it) => it.kind === "foliage" || it.kind === "thorn").length,
-        petalMeshes: meshes.filter((m) => m.kind === "petal").length,
+        totalPhrases: ptr,
+        languages: LANG_COUNT,
+        petalPhrases: BUDGET_PETALS + BUDGET_CORE,
+        foliagePhrases: BUDGET_CALYX + BUDGET_SEPALS + BUDGET_STEM + BUDGET_THORNS + BUDGET_LEAVES,
+        whispers: remaining,
       },
     };
   }
 
   global.RoseGeometry = {
+    TOTAL_INSTANCES,
     buildRoseData,
   };
 })(window);

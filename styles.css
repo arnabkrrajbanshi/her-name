@@ -203,10 +203,10 @@ body {
 
 /* Customize drawer */
 .customize-drawer {
-  width: min(320px, calc(100vw - 28px));
+  width: min(370px, calc(100vw - 24px));
   padding: 14px 16px;
   border-radius: 18px;
-  background: rgba(24, 6, 11, 0.8);
+  background: rgba(24, 6, 11, 0.84);
   border: 1px solid var(--surface-border);
   backdrop-filter: blur(20px);
   -webkit-backdrop-filter: blur(20px);
@@ -220,6 +220,48 @@ body {
   display: none;
 }
 
+.lang-section {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.lang-section .field-label {
+  flex: 0 0 auto;
+}
+
+.lang-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 5px;
+}
+
+.lang-chip {
+  height: 26px;
+  padding: 0 10px;
+  border-radius: 999px;
+  border: 1px solid rgba(255, 200, 212, 0.14);
+  background: rgba(14, 3, 7, 0.55);
+  color: var(--text-secondary);
+  font-family: var(--font-sans);
+  font-size: 0.72rem;
+  letter-spacing: 0.02em;
+  cursor: pointer;
+  white-space: nowrap;
+  transition: background-color 0.2s ease, border-color 0.2s ease, color 0.2s ease;
+}
+
+.lang-chip:hover {
+  background: var(--surface-glass-hover);
+  color: var(--text-primary);
+}
+
+.lang-chip.is-selected {
+  background: rgba(227, 39, 71, 0.26);
+  border-color: var(--surface-border-active);
+  color: var(--text-primary);
+}
+
 .field-row {
   display: flex;
   align-items: center;
@@ -227,8 +269,8 @@ body {
 }
 
 .field-label {
-  flex: 0 0 50px;
-  font-size: 0.72rem;
+  flex: 0 0 54px;
+  font-size: 0.7rem;
   font-weight: 400;
   letter-spacing: 0.08em;
   text-transform: uppercase;

@@ -2,32 +2,41 @@
 
 I am making stuff for her.
 
-## Every Petal Whispers — 3D "I Love You" Rose
+## For Chandni — 32,000 Multilingual "I Love You Chandni" 3D Rose
 
-An interactive 360-degree 3D red rose sculpted out of hundreds of miniature glowing **"I Love You"** phrases flowing along layered rose petals, sepals, curved stem, thorns, and leaves.
+An interactive 360-degree 3D red rose woven from **exactly 32,000** oriented miniature **"I Love You Chandni"** inscriptions in **9 languages**, rendered at 60 FPS with hardware-accelerated WebGL instancing and zero external JavaScript dependencies.
 
-Zero build step and zero external JS library dependencies — runs directly in any modern browser.
+### Languages Included
+
+| Language | Inscription |
+| --- | --- |
+| English | I Love You Chandni |
+| Hindi | मैं तुमसे प्यार करता हूँ चाँदनी |
+| Bengali | আমি তোমায় ভালোবাসি চাঁদনী |
+| French | Je t'aime Chandni |
+| Nepali | म तिमीलाई माया गर्छु चाँदनी |
+| Marathi | मी तुझ्यावर प्रेम करतो चांदनी |
+| Kannada | ನಾನು ನಿನ್ನನ್ನು ಪ್ರೀತಿಸುತ್ತೇನೆ ಚಾಂದ್ನಿ |
+| Tamil | நான் உன்னை காதலிக்கிறேன் சாந்தினி |
+| Bhojpuri | हम तोहरा से प्यार करीला चाँदनी |
 
 ### Files
 
-- [`index.html`](index.html) — Semantic markup and floating controls.
-- [`styles.css`](styles.css) — Dark velvet styling, typography, and responsive layout.
-- [`rose-geometry.js`](rose-geometry.js) — Parametric golden-angle 3D rose builder (inner furled core, cupped mid-petals, reflexed outer petals, sepals, S-curved stem, thorns, and compound leaves).
-- [`renderer.js`](renderer.js) — High-DPI custom 3D Canvas renderer with pre-rendered typography sprite ramps, tangent-aligned perspective projection, depth sorting, double-sided velvet lighting, and rim glow.
-- [`app.js`](app.js) — Smooth 360° orbit camera (mouse drag, touch drag, pinch-to-zoom, scroll wheel, inertia), view presets, custom phrase editing, bloom openness slider, and glow control.
+- [`index.html`](index.html) — Semantic markup, Noto Serif Indic web fonts, inline rose favicon, and floating control dock.
+- [`styles.css`](styles.css) — Dark velvet radial aesthetic, responsive layout, and language chip styling.
+- [`rose-geometry.js`](rose-geometry.js) — Generates **exact 32,000** typed `Float32Array` 3D instances across 32 layered petals, high-center bud core, calyx, 5 sepals, curved stem, thorns, 2 compound leaves, and a floating whisper halo, plus velvet occlusion meshes.
+- [`renderer.js`](renderer.js) — Zero-dependency WebGL instanced renderer (`ANGLE_instanced_arrays`) with a `2048×1024` mipmapped 9-language + custom texture atlas, hardware Z-buffer depth occlusion, double-sided lighting, and rim glow.
+- [`app.js`](app.js) — 360° drag/touch/pinch/wheel orbit camera (macro zoom down to individual inscriptions), view presets, language filter chips, custom phrase input, bloom slider, and glow control.
 
 ### Controls
 
-- **Drag** (mouse or touch) to rotate freely in 360°
-- **Scroll** or **pinch** to zoom in and read individual `"I Love You"` phrases
-- **Double-click / double-tap** or press **`R`** to reset the camera
+- **Drag** (mouse or touch) to spin freely in 360°
+- **Scroll** or **pinch** to zoom right into the petals and read all 9 languages
+- **Double-click / double-tap** or press **`R`** to reset
 - Press **`Space`** or click **Orbit** to pause/resume gentle rotation
-- Click **Rose**, **Spiral**, **Profile**, or **Words** for curated camera angles
-- Open **Customize** to change the phrase (e.g. add her name), bloom openness, or glow intensity
+- Click **Customize** to focus the entire rose on any single language or type your own custom phrase
 
 ### Run Locally
-
-Open `index.html` directly in a browser, or serve the folder locally:
 
 ```bash
 python3 -m http.server 8000

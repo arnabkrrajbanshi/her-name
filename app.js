@@ -1,5 +1,6 @@
 /**
- * Interaction controller and animation loop for the 3D "I Love You" Rose.
+ * Interaction controller and animation loop for the 32,000-inscription
+ * multilingual 3D "I Love You Chandni" Rose.
  */
 (function () {
   "use strict";
@@ -16,9 +17,14 @@
   const glowValue = document.getElementById("glow-value");
   const hint = document.getElementById("interaction-hint");
   const viewButtons = Array.from(document.querySelectorAll("[data-view]"));
+  const langChips = Array.from(document.querySelectorAll("[data-lang]"));
 
   let currentBloom = parseFloat(bloomSlider.value) || 0.96;
-  let roseData = window.RoseGeometry.buildRoseData({ bloom: currentBloom, petalCount: 32 });
+  let roseData = window.RoseGeometry.buildRoseData({
+    bloom: currentBloom,
+    petalCount: 32,
+    count: 32000,
+  });
   const renderer = new window.RoseRenderer(canvas, roseData);
 
   let hintDismissed = false;
@@ -34,6 +40,12 @@
     }
   }
 
+  function setActiveLangChip(key) {
+    for (const chip of langChips) {
+      chip.classList.toggle("is-selected", chip.dataset.lang === key);
+    }
+  }
+
   function setAutoRotate(enabled) {
     renderer.autoRotate = enabled;
     btnAuto.classList.toggle("is-active", enabled);
@@ -41,8 +53,10 @@
   }
 
   // -------------------------------------------------------------------------
-  // Pointer / Touch 360° Orbit + Pinch Zoom
+  // Pointer / Touch 360° Orbit + Macro Zoom (0.85 .. 8.2)
   // -------------------------------------------------------------------------
+  const MIN_ZOOM = 0.85;
+  const MAX_ZOOM = 8.2;
   const activePointers = new Map();
   let lastPinchDist = null;
   let lastDragX = 0;
@@ -61,7 +75,6 @@
       renderer.velYaw = 0;
       renderer.velPitch = 0;
 
-      // Double-tap / double-click resets to hero angle
       const now = performance.now();
       if (now - lastTapTime < 280) {
         renderer.setCameraPreset("hero");
@@ -92,7 +105,6 @@
       renderer.goalYaw += deltaYaw;
       renderer.goalPitch = Math.max(-1.48, Math.min(1.48, renderer.goalPitch + deltaPitch));
 
-      // Smooth release velocity for satisfying 360° spin inertia
       renderer.velYaw = deltaYaw * 0.48;
       renderer.velPitch = deltaPitch * 0.36;
       setActiveViewButton("");
@@ -101,7 +113,7 @@
       const dist = Math.hypot(pts[1].x - pts[0].x, pts[1].y - pts[0].y);
       if (lastPinchDist !== null && dist > 10) {
         const scale = lastPinchDist / dist;
-        renderer.goalDistance = Math.max(1.85, Math.min(8.2, renderer.goalDistance * scale));
+        renderer.goalDistance = Math.max(MIN_ZOOM, Math.min(MAX_ZOOM, renderer.goalDistance * scale));
       }
       lastPinchDist = dist;
     }
@@ -130,7 +142,7 @@
       e.preventDefault();
       dismissHint();
       const zoomFactor = 1 + e.deltaY * 0.0011;
-      renderer.goalDistance = Math.max(1.85, Math.min(8.2, renderer.goalDistance * zoomFactor));
+      renderer.goalDistance = Math.max(MIN_ZOOM, Math.min(MAX_ZOOM, renderer.goalDistance * zoomFactor));
     },
     { passive: false }
   );
@@ -152,9 +164,16 @@
       const preset = btn.dataset.view;
       renderer.setCameraPreset(preset);
       setActiveViewButton(preset);
-      if (preset === "close" || preset === "top") {
-        dismissHint();
-      }
+      if (preset === "close" || preset === "top") dismissHint();
+    });
+  }
+
+  for (const chip of langChips) {
+    chip.addEventListener("click", () => {
+      const key = chip.dataset.lang;
+      phraseInput.value = "";
+      renderer.setLanguage(key);
+      setActiveLangChip(key);
     });
   }
 
@@ -169,15 +188,26 @@
   phraseInput.addEventListener("input", () => {
     clearTimeout(phraseTimer);
     phraseTimer = setTimeout(() => {
-      const text = phraseInput.value.trim() || "I Love You";
-      renderer.rebuildSprites(text);
-    }, 90);
+      const text = phraseInput.value.trim();
+      if (!text) {
+        renderer.setLanguage("all");
+        setActiveLangChip("all");
+      } else {
+        renderer.rebuildAtlas(text);
+        renderer.setLanguage("custom");
+        setActiveLangChip("");
+      }
+    }, 110);
   });
 
   bloomSlider.addEventListener("input", () => {
     currentBloom = parseFloat(bloomSlider.value);
     bloomValue.textContent = `${Math.round(currentBloom * 100)}%`;
-    roseData = window.RoseGeometry.buildRoseData({ bloom: currentBloom, petalCount: 32 });
+    roseData = window.RoseGeometry.buildRoseData({
+      bloom: currentBloom,
+      petalCount: 32,
+      count: 32000,
+    });
     renderer.setData(roseData);
   });
 
@@ -187,7 +217,6 @@
     renderer.setGlow(g);
   });
 
-  // Keyboard shortcuts
   window.addEventListener("keydown", (e) => {
     if (document.activeElement === phraseInput) return;
     if (e.code === "Space") {
@@ -199,23 +228,24 @@
     }
   });
 
-  // Resize handling
   window.addEventListener("resize", () => renderer.resize());
 
-  // Re-render crisp text sprites once web font finishes loading
+  // Re-bake atlas once Google Noto Serif web fonts finish loading
   if (document.fonts && document.fonts.ready) {
     document.fonts.ready.then(() => {
-      renderer.rebuildSprites(renderer.phrase);
+      renderer.rebuildAtlas(renderer.customPhrase);
     });
   }
 
-  // Expose tiny read-only debug handle (helpful for verification & inspection)
   window.__roseApp = {
     renderer,
     stats: () => roseData.stats,
+    setLanguage: (k) => {
+      renderer.setLanguage(k);
+      setActiveLangChip(k);
+    },
     setView: (preset) => {
       renderer.setCameraPreset(preset);
-      // Snap immediately when called programmatically
       renderer.yaw = renderer.goalYaw;
       renderer.pitch = renderer.goalPitch;
       renderer.distance = renderer.goalDistance;
@@ -224,12 +254,8 @@
     },
   };
 
-  // Fade hint softly after a few seconds even if untouched
   setTimeout(dismissHint, 6500);
 
-  // -------------------------------------------------------------------------
-  // Main Animation Loop
-  // -------------------------------------------------------------------------
   let lastTime = performance.now();
   function frame(now) {
     const dt = (now - lastTime) / 1000;
